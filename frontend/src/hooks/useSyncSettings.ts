@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { createSync, getSync, updateSync, triggerSync } from "@/services/api";
+import { toastApiError } from "@/lib/apiErrors";
 import type { SyncItem } from "@/types";
 
 export function useSyncSettings(name: string = "simplefin") {
@@ -38,6 +39,7 @@ export function useSyncSettings(name: string = "simplefin") {
         await triggerSync();
       } catch (err) {
         console.error("Automatic sync after token save failed:", err);
+        toastApiError(err, "Sync could not start");
       }
     },
   });
@@ -47,7 +49,12 @@ export function useSyncSettings(name: string = "simplefin") {
   };
 
   const syncNow = async () => {
-    await triggerSync();
+    try {
+      await triggerSync();
+    } catch (err) {
+      toastApiError(err, "Sync could not start");
+      return;
+    }
     // Refresh settings after sync to update last_sync time
     await refetch();
   };

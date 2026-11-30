@@ -48,3 +48,13 @@ def test_api_docs_available_in_development():
     import app.main as main
 
     assert main.app.docs_url == "/api/docs"
+
+
+def test_headers_on_rejected_requests_too():
+    client = _client()
+    blocked_host = client.get("/api/thing", headers={"Host": "evil.example"})
+    assert blocked_host.status_code == 400
+    assert "content-security-policy" in blocked_host.headers
+    blocked_site = client.post("/api/thing", headers={"Sec-Fetch-Site": "cross-site"})
+    assert blocked_site.status_code in (403, 405)
+    assert "content-security-policy" in blocked_site.headers

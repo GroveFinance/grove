@@ -11,7 +11,15 @@ export async function fetchJSON<T>(
   });
 
   if (!res.ok) {
-    const err = new Error(`API error: ${res.status}`) as Error & { status?: number };
+    // Prefer the server's explanation (FastAPI returns {"detail": "..."}).
+    let message = `API error: ${res.status}`;
+    try {
+      const body = await res.json();
+      if (typeof body?.detail === "string") message = body.detail;
+    } catch {
+      // non-JSON error body
+    }
+    const err = new Error(message) as Error & { status?: number };
     err.status = res.status;
     throw err;
   }

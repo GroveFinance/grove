@@ -52,8 +52,10 @@ ENV ENV=production
 
 # Run as an unprivileged user (limits the impact of any future code-execution bug)
 # Files are root-owned and read-only for the app user (source file modes vary by host).
-RUN useradd --system --uid 1000 --no-create-home grove \
-    && chmod -R a+rX /app
+# Bytecode is precompiled because the app user can't write __pycache__ at runtime.
+RUN python -m compileall -q app \
+    && useradd --system --uid 1000 --no-create-home grove \
+    && chmod -R a+rX,go-w /app
 USER grove
 
 # Expose port

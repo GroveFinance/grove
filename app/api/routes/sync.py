@@ -1,4 +1,5 @@
 import secrets
+import threading
 import time
 from datetime import UTC, datetime, timedelta
 
@@ -19,11 +20,19 @@ from app.sync import manager  # assuming this is the module where sync logic is 
 router = APIRouter()
 
 # Manual sync triggers per config are rate limited to protect the SimpleFIN quota.
-SYNC_TRIGGER_COOLDOWN_SECONDS = 30
+# Short enough not to get in the way of normal use (the UI shows a message on 429),
+# long enough to stop a runaway loop from burning the daily quota.
+SYNC_TRIGGER_COOLDOWN_SECONDS = 10
 _last_trigger: dict[int, float] = {}
+_trigger_lock = threading.Lock()
 
 
 def _enforce_trigger_cooldown(config_ids: list[int]) -> None:
+    with _trigger_lock:
+        _check_and_record(config_ids)
+
+
+def _check_and_record(config_ids: list[int]) -> None:
     now = time.monotonic()
     for config_id in config_ids:
         last = _last_trigger.get(config_id)

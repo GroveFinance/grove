@@ -90,7 +90,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 
 def add_security_middleware(app: FastAPI, allowed_hosts: list[str]) -> None:
-    app.add_middleware(SecurityHeadersMiddleware)
+    # Middleware added later wraps earlier ones (runs first on the way in).
     app.add_middleware(SameOriginGuardMiddleware, allowed_hosts=allowed_hosts)
-    # Added last so it runs first: unknown Host headers never reach the app.
+    # Unknown Host headers never reach the guard or the app.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
+    # Outermost, so even 400/403 rejections carry the security headers.
+    app.add_middleware(SecurityHeadersMiddleware)

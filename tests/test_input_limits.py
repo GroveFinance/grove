@@ -81,3 +81,15 @@ def test_import_upload_size_capped(client):
     big = b"name,category\n" + b"x" * (5 * 1024 * 1024)
     r = client.post("/api/payee/import", files={"file": ("p.csv", big, "text/csv")})
     assert r.status_code == 413
+
+
+def test_sync_cooldown_expires(client, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(sync_routes.time, "monotonic", lambda: now[0])
+    assert client.post("/api/sync/simplefin/trigger").status_code == 200
+    now[0] += sync_routes.SYNC_TRIGGER_COOLDOWN_SECONDS + 0.1
+    assert client.post("/api/sync/simplefin/trigger").status_code == 200
+
+
+def test_sync_cooldown_is_short():
+    assert sync_routes.SYNC_TRIGGER_COOLDOWN_SECONDS <= 10

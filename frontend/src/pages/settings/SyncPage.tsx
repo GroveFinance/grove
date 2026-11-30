@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { triggerSyncFromDate } from "@/services/api";
 import { downloadRawResponse } from "@/services/api/sync";
+import { toastApiError } from "@/lib/apiErrors";
 import { Loader2, ChevronDown } from "lucide-react";
 import { AdvancedSyncDialog } from "@/components/ui/AdvancedSyncDialog";
 import {
@@ -89,6 +90,7 @@ export default function SimplefinSettingsPage() {
       setTimeout(() => refetchSyncStatus(), 1000);
     } catch (err) {
       console.error("Failed to trigger advanced sync:", err);
+      toastApiError(err, "Sync could not start");
       setPreviousRunId(null);
       setDownloadRunId(null);
     }
