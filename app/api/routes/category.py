@@ -5,6 +5,7 @@ from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app import crud, schemas
+from app.api.limits import read_upload
 from app.db import get_db
 
 router = APIRouter(tags=["category"])
@@ -80,7 +81,7 @@ async def import_categories(
     if not file.filename or not file.filename.endswith(".json"):
         raise HTTPException(status_code=400, detail="File must be JSON")
 
-    content = await file.read()
+    content = await read_upload(file)
     try:
         json_text = content.decode("utf-8")
     except UnicodeDecodeError:

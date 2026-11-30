@@ -3,6 +3,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from app.api.limits import MAX_PAGE_SIZE
 from app.crud import transaction as crud
 from app.db import get_db
 from app.schemas import TransactionCreate, TransactionOut, TransactionUpdate
@@ -37,8 +38,8 @@ def list_transactions(
     payee_match_type: str | None = Query("contains"),
     transacted_start: datetime | None = Query(None),
     transacted_end: datetime | None = Query(None),
-    skip: int = 0,
-    limit: int = 1000,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(1000, ge=1, le=MAX_PAGE_SIZE),
     sort_by: str = "transacted_at",
     sort_order: str = "desc",
     skip_transfers: bool = False,

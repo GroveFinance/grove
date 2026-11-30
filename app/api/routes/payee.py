@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
+from app.api.limits import read_upload
 from app.crud import payee as crud
 from app.db import get_db
 from app.schemas import PayeeCreate, PayeeImportResponse, PayeeOut, PayeeUpdate
@@ -64,7 +65,7 @@ async def import_payees(
     if not file.filename or not file.filename.endswith(".csv"):
         raise HTTPException(status_code=400, detail="File must be CSV")
 
-    content = await file.read()
+    content = await read_upload(file)
     try:
         csv_text = content.decode("utf-8-sig")  # Handle BOM
     except UnicodeDecodeError:
