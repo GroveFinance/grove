@@ -1,0 +1,19 @@
+# Keep secrets, data and local artifacts out of the build context
+.env
+.env.*
+*.local.yaml
+backups/
+tmp_home_review/
+.git/
+.github/
+.superpowers/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+**/__pycache__/
+**/*.pyc
+frontend/node_modules/
+frontend/dist/
+frontend/.env*
+docs/
+tests/

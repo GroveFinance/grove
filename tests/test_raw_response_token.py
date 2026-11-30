@@ -23,3 +23,20 @@ def test_capture_without_token_is_never_downloadable():
 
     assert manager.get_raw_response(9003, "") is None
     assert manager.get_raw_response(9003, "anything") is None
+
+
+def test_non_ascii_token_is_rejected_not_an_error():
+    manager.register_download_token(9004, "t")
+    manager.store_raw_response(9004, "data")
+
+    assert manager.get_raw_response(9004, "é") is None
+
+
+def test_stale_unused_tokens_are_purged():
+    manager.register_download_token(9005, "never-used")
+    token, _created = manager._download_tokens[9005]
+    manager._download_tokens[9005] = (token, 0.0)  # pretend it's ancient
+
+    manager.store_raw_response(9006, "other")  # triggers cleanup
+
+    assert 9005 not in manager._download_tokens

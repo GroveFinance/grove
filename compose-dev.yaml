@@ -73,6 +73,8 @@ services:
     container_name: ${COMPOSE_PROJECT_NAME:-grove-dev}_frontend
     working_dir: /frontend
     command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    environment:
+      - ALLOWED_HOSTS=${ALLOWED_HOSTS:-localhost,127.0.0.1}
     volumes:
       # Mount source code but use a named volume for node_modules to avoid permission issues
       - ./frontend:/frontend

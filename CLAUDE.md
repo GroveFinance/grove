@@ -196,6 +196,14 @@ hand out secrets. Rules for new code:
 - **Outbound requests** only via allow-listed https hosts with timeouts and no redirects
   (`validate_simplefin_url`, `SIMPLEFIN_ALLOWED_HOSTS`). Never fetch a client-supplied URL.
 - **File serving** (`app/frontend.py`) must keep paths inside `dist`.
+- **Security headers / CSP** (`app/security.py`): `script-src 'self'` — never add inline
+  scripts or third-party script/CDN URLs to the frontend; inline styles are allowed.
+  API docs (`/api/docs`) are disabled when `ENV=production`.
+- **Limits** (`app/api/limits.py`): paging `limit` ≤ 10000, uploads ≤ 5 MB (`read_upload`),
+  report spans ≤ 20 years, manual sync triggers ≤ 1 per config per 30 s. Bound new
+  query parameters with `Query(ge=…, le=…)`.
+- **CSV exports** must escape formula prefixes (see `_csv_safe` in `app/crud/payee.py`).
+- **Production image runs as non-root** (`grove`, uid 1000); don't write to `/app` at runtime.
 
 ### Frontend Structure
 

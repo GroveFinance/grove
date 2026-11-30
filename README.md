@@ -61,6 +61,9 @@ Im just a squirrel trying to keep track of my nuts. I was a mildly happy user of
    ALLOWED_HOSTS=grove.example.com,192.168.1.10
    ```
 
+   Don't use `ALLOWED_HOSTS=*`: it turns off the host check and weakens the
+   protection against other websites using your browser to reach Grove.
+
    Grove has no login. Run it on a private network (or behind your own
    authentication) — it is not meant to be exposed to the internet.
 

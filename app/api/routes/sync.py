@@ -1,4 +1,6 @@
 import secrets
+import threading
+import time
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
@@ -6,6 +8,7 @@ from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app import schemas
+from app.api.limits import MAX_PAGE_SIZE
 from app.crud import sync_config as crud
 from app.crud import sync_run as sync_run_crud
 from app.db import get_db
@@ -15,6 +18,33 @@ from app.sync import manager  # assuming this is the module where sync logic is 
 # from app.sync.manager import sync_by_provider  # assuming this dispatch function exists
 
 router = APIRouter()
+
+# Manual sync triggers per config are rate limited to protect the SimpleFIN quota.
+# Short enough not to get in the way of normal use (the UI shows a message on 429),
+# long enough to stop a runaway loop from burning the daily quota.
+SYNC_TRIGGER_COOLDOWN_SECONDS = 10
+_last_trigger: dict[int, float] = {}
+_trigger_lock = threading.Lock()
+
+
+def _enforce_trigger_cooldown(config_ids: list[int]) -> None:
+    with _trigger_lock:
+        _check_and_record(config_ids)
+
+
+def _check_and_record(config_ids: list[int]) -> None:
+    now = time.monotonic()
+    for config_id in config_ids:
+        last = _last_trigger.get(config_id)
+        if last is not None and now - last < SYNC_TRIGGER_COOLDOWN_SECONDS:
+            retry = int(SYNC_TRIGGER_COOLDOWN_SECONDS - (now - last)) + 1
+            raise HTTPException(
+                status_code=429,
+                detail=f"A sync was just triggered; try again in {retry}s",
+                headers={"Retry-After": str(retry)},
+            )
+    for config_id in config_ids:
+        _last_trigger[config_id] = now
 
 
 # List all sync configs
@@ -89,6 +119,7 @@ def update_sync_config(
 @router.post("/trigger", operation_id="trigger_all_syncs")
 def trigger_all_syncs(db: Session = Depends(get_db)):
     syncs = crud.get_sync_config(db)
+    _enforce_trigger_cooldown([s.id for s in syncs])
     results = {}
 
     for sync in syncs:
@@ -106,6 +137,7 @@ def trigger_single_sync(sync_id_or_name: str, db: Session = Depends(get_db)):
     if not sync:
         raise HTTPException(status_code=404, detail="Sync config not found")
 
+    _enforce_trigger_cooldown([sync.id])
     manager.run_sync(sync, on_schedule=False)  # manager handles threading
     logger.info(f"Triggered sync for {sync.name or sync.id}")
 
@@ -116,7 +148,7 @@ def trigger_single_sync(sync_id_or_name: str, db: Session = Depends(get_db)):
 @router.post("/{sync_id_or_name}/trigger-from-date", operation_id="trigger_sync_from_date")
 def trigger_sync_from_date(
     sync_id_or_name: str,
-    days_back: int = 30,
+    days_back: int = Query(30, ge=1, le=3650),
     capture_raw: bool = False,
     db: Session = Depends(get_db),
 ):
@@ -134,9 +166,7 @@ def trigger_sync_from_date(
     if not sync:
         raise HTTPException(status_code=404, detail="Sync config not found")
 
-    if days_back < 1:
-        raise HTTPException(status_code=400, detail="days_back must be at least 1")
-
+    _enforce_trigger_cooldown([sync.id])
     from_date = datetime.now(UTC) - timedelta(days=days_back)
 
     download_token = secrets.token_urlsafe(32) if capture_raw else None
@@ -169,7 +199,11 @@ def trigger_sync_from_date(
     response_model=list[schemas.SyncRunOut],
     operation_id="get_sync_runs",
 )
-def get_sync_runs(sync_id_or_name: str, limit: int = 10, db: Session = Depends(get_db)):
+def get_sync_runs(
+    sync_id_or_name: str,
+    limit: int = Query(10, ge=1, le=MAX_PAGE_SIZE),
+    db: Session = Depends(get_db),
+):
     sync = crud.get_sync_config(db, sync_id_or_name)
     if not sync:
         raise HTTPException(status_code=404, detail="Sync config not found")

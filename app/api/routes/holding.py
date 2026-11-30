@@ -3,6 +3,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from app.api.limits import MAX_PAGE_SIZE
 from app.crud import holding as crud
 from app.db import get_db
 from app.schemas import HoldingCreate, HoldingOut, HoldingUpdate
@@ -29,8 +30,8 @@ def list_holdings(
     created_start: datetime | None = Query(None),
     created_end: datetime | None = Query(None),
     include_hidden: bool = Query(False, description="Include holdings from hidden accounts"),
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=MAX_PAGE_SIZE),
     db: Session = Depends(get_db),
 ):
     return crud.get_holdings(

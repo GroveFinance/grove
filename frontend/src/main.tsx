@@ -25,8 +25,12 @@ const queryClient = new QueryClient({
       staleTime: 30000, // 30 seconds
     },
     mutations: {
-      // Default mutation settings
-      retry: 1,
+      // Retry once for network/server errors, never for 4xx (e.g. 429 rate limit)
+      retry: (failureCount, error) => {
+        const status = (error as Error & { status?: number }).status;
+        if (status && status >= 400 && status < 500) return false;
+        return failureCount < 1;
+      },
       retryDelay: 1000,
     },
   },
@@ -95,9 +99,17 @@ queryClient.getMutationCache().config.onError = (error) => {
       return;
     }
 
+    if (status === 429) {
+      toast.warning('Please wait a moment', {
+        description: (error as Error).message,
+        duration: 5000,
+      });
+      return;
+    }
+
     if (status && status >= 400 && status < 500) {
       toast.error('Invalid Request', {
-        description: 'Please check your input and try again.',
+        description: (error as Error).message || 'Please check your input and try again.',
         duration: 5000,
       });
       return;

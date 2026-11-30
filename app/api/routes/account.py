@@ -113,6 +113,8 @@ def reset_account_holdings(id: str, db: Session = Depends(get_db)) -> dict[str, 
 @router.post("/merge", response_model=AccountMergeResponse, operation_id="merge_accounts")
 def merge_accounts(request: AccountMergeRequest, db: Session = Depends(get_db)):
     """Merge two accounts, preserving user categorization."""
+    if request.source_account_id == request.target_account_id:
+        raise HTTPException(status_code=400, detail="Cannot merge an account into itself")
     try:
         stats = crud.merge_accounts(
             db,

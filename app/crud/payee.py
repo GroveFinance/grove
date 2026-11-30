@@ -106,6 +106,22 @@ def _find_payee_by_name_case_insensitive(db: Session, payee_name: str) -> Payee 
     return db.query(Payee).filter(func.lower(Payee.name) == payee_name.lower()).first()
 
 
+# Spreadsheet apps execute cells starting with these characters as formulas.
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_safe(value: str) -> str:
+    """Neutralise spreadsheet formula injection by prefixing a single quote."""
+    return f"'{value}" if value.startswith(_FORMULA_PREFIXES) else value
+
+
+def _csv_unescape(value: str) -> str:
+    """Undo _csv_safe so exported files round-trip on import."""
+    if value.startswith("'") and value[1:].startswith(_FORMULA_PREFIXES):
+        return value[1:]
+    return value
+
+
 def export_payees_to_csv(db: Session) -> str:
     """Export payees with categorization rules to CSV format.
 
@@ -124,7 +140,7 @@ def export_payees_to_csv(db: Session) -> str:
             continue
 
         category_name = payee.category.name if payee.category else "Uncategorized"
-        writer.writerow([payee.name, category_name])
+        writer.writerow([_csv_safe(payee.name), _csv_safe(category_name)])
 
     return output.getvalue()
 
@@ -151,8 +167,8 @@ def import_payees_from_csv(db: Session, csv_content: str, mode: str) -> PayeeImp
     }
 
     for row_num, row in enumerate(reader, start=2):  # Start at 2 (after header)
-        payee_name = row["payee_name"].strip()
-        category_name = row["category_name"].strip()
+        payee_name = _csv_unescape(row["payee_name"].strip())
+        category_name = _csv_unescape(row["category_name"].strip())
 
         if not payee_name:
             stats["errors"].append(f"Row {row_num}: Empty payee name")

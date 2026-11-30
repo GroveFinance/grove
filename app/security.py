@@ -58,7 +58,41 @@ class SameOriginGuardMiddleware(BaseHTTPMiddleware):
         return not _host_allowed(origin_host, self.allowed_hosts)
 
 
+# The built SPA has no inline scripts; charts/spinner use inline styles.
+CONTENT_SECURITY_POLICY = "; ".join(
+    [
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data:",
+        "font-src 'self' data:",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "frame-ancestors 'none'",
+        "form-action 'self'",
+    ]
+)
+SECURITY_HEADERS = {
+    "Content-Security-Policy": CONTENT_SECURITY_POLICY,
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+}
+
+
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        response = await call_next(request)
+        for name, value in SECURITY_HEADERS.items():
+            response.headers.setdefault(name, value)
+        return response
+
+
 def add_security_middleware(app: FastAPI, allowed_hosts: list[str]) -> None:
+    # Middleware added later wraps earlier ones (runs first on the way in).
     app.add_middleware(SameOriginGuardMiddleware, allowed_hosts=allowed_hosts)
-    # Added last so it runs first: unknown Host headers never reach the app.
+    # Unknown Host headers never reach the guard or the app.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
+    # Outermost, so even 400/403 rejections carry the security headers.
+    app.add_middleware(SecurityHeadersMiddleware)

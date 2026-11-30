@@ -3,6 +3,10 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from "path"
 
+// Host names the dev server answers to (blocks DNS rebinding). Same variable as
+// the backend; when unset, Vite's default (localhost / IP addresses only) applies.
+const allowedHosts = process.env.ALLOWED_HOSTS?.split(",").map((h) => h.trim()).filter(Boolean)
+
 export default defineConfig({
   plugins: [tailwindcss(), react()],
   base: '/',
@@ -10,7 +14,7 @@ export default defineConfig({
     host: '0.0.0.0', // allow external access
     port: 5173,
     strictPort: true,
-    allowedHosts: true,
+    allowedHosts,
   },
   resolve: {
     alias: {

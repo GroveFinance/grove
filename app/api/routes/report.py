@@ -3,6 +3,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from app.api.limits import MAX_REPORT_SPAN_DAYS
 from app.db import get_db
 from app.reports import (
     build_budget_trends,
@@ -29,7 +30,7 @@ def get_report(
     start: datetime | None = None,
     end: datetime | None = None,
     limit: int | None = Query(
-        None, description="Limit number of results (for reports that support it)"
+        None, ge=1, le=1000, description="Limit number of results (for reports that support it)"
     ),
     mode: str | None = Query(
         None,
@@ -40,10 +41,10 @@ def get_report(
         description="Exclude account types from report (defaults to ['investment'] for most reports)",
     ),
     lookforward_days: int | None = Query(
-        30, description="For upcoming_bills: number of days to look ahead"
+        30, ge=1, le=366, description="For upcoming_bills: number of days to look ahead"
     ),
     lookback_months: int | None = Query(
-        6, description="For paycheck_analysis: number of months to analyze"
+        6, ge=1, le=120, description="For paycheck_analysis: number of months to analyze"
     ),
     db: Session = Depends(get_db),
 ):
@@ -60,6 +61,9 @@ def get_report(
             end_date = (end - relativedelta(days=1)).date()
         else:
             end_date = end.date()
+
+    if start_date and end_date and (end_date - start_date).days > MAX_REPORT_SPAN_DAYS:
+        raise HTTPException(status_code=422, detail="Date range too large (max 20 years)")
 
     if report_type == "category_trends":
         if not start_date or not end_date:
