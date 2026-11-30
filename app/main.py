@@ -23,13 +23,16 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     yield
 
 
+# Interactive API docs are a development aid; don't publish an API map in production.
+IS_PRODUCTION = os.getenv("ENV") == "production"
+
 app = FastAPI(
     title="Grove",
     description="A personal finance management tool",
     version=os.getenv("APP_VERSION", "dev"),
-    openapi_url="/api/openapi.json",
-    docs_url="/api/docs",
-    redoc_url="/api/redoc",
+    openapi_url=None if IS_PRODUCTION else "/api/openapi.json",
+    docs_url=None if IS_PRODUCTION else "/api/docs",
+    redoc_url=None if IS_PRODUCTION else "/api/redoc",
     redirect_slashes=False,  # Prevent redirect interference with SPA catch-all
     lifespan=lifespan,
 )
@@ -42,7 +45,7 @@ add_security_middleware(app, parse_allowed_hosts(os.getenv("ALLOWED_HOSTS")))
 app.include_router(api_router)
 
 # Serve static frontend files in production
-if os.getenv("ENV") == "production":
+if IS_PRODUCTION:
     from pathlib import Path
 
     from app.frontend import mount_frontend
