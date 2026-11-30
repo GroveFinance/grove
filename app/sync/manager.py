@@ -1,5 +1,6 @@
 import secrets
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 
 from apscheduler.schedulers.background import BackgroundScheduler  # type: ignore[import-untyped]
@@ -20,7 +21,7 @@ scheduler.start()
 # Downloads require the one-time token returned when the capture was requested,
 # so other clients can't grab the full financial dump by guessing run ids.
 _raw_response_cache: dict[int, dict] = {}
-_download_tokens: dict[int, str] = {}
+_download_tokens: dict[int, tuple[str, float]] = {}  # run id -> (token, created monotonic)
 _cache_lock = threading.Lock()
 _cache_expiry_minutes = 5
 
@@ -28,7 +29,7 @@ _cache_expiry_minutes = 5
 def register_download_token(sync_run_id: int, token: str) -> None:
     """Associate a capture's one-time download token with its sync run."""
     with _cache_lock:
-        _download_tokens[sync_run_id] = token
+        _download_tokens[sync_run_id] = (token, time.monotonic())
 
 
 def store_raw_response(sync_run_id: int, raw_json: str):
@@ -37,7 +38,7 @@ def store_raw_response(sync_run_id: int, raw_json: str):
         _raw_response_cache[sync_run_id] = {
             "data": raw_json,
             "timestamp": datetime.now(UTC),
-            "token": _download_tokens.pop(sync_run_id, None),
+            "token": (_download_tokens.pop(sync_run_id, None) or (None, 0.0))[0],
         }
         # Cleanup expired entries
         _cleanup_expired_cache()
@@ -50,7 +51,7 @@ def get_raw_response(sync_run_id: int, token: str) -> str | None:
         entry = _raw_response_cache.get(sync_run_id)
         if not entry or not entry["token"] or not token:
             return None
-        if not secrets.compare_digest(entry["token"], token):
+        if not secrets.compare_digest(entry["token"].encode(), token.encode()):
             return None
         del _raw_response_cache[sync_run_id]
         logger.info(f"Retrieved and cleared raw response for sync_run {sync_run_id}")
@@ -66,6 +67,10 @@ def _cleanup_expired_cache():
     for run_id in expired:
         del _raw_response_cache[run_id]
         logger.debug(f"Expired raw response cache for sync_run {run_id}")
+    # Tokens whose capture never produced a response (e.g. the sync failed)
+    token_cutoff = time.monotonic() - _cache_expiry_minutes * 60
+    for run_id in [r for r, (_, created) in _download_tokens.items() if created < token_cutoff]:
+        del _download_tokens[run_id]
 
 
 def init_sync_scheduler():
